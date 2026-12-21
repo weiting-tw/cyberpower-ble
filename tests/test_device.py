@@ -145,3 +145,26 @@ def test_command_longer_than_a_known_write_size_is_not_written():
 def test_unknown_write_size_does_not_block_the_command():
     # 20 is bleak's placeholder before the MTU is known (and on old BlueZ).
     assert len(_send_long_command(20)) == 1
+
+
+
+class DroppingClient(FakeClient):
+    """Answers the mode preview, then the link drops on the next write."""
+
+    async def write_gatt_char(self, uuid, data, response):
+        if data.startswith(b"M2:0,0L"):
+            self.is_connected = False
+            raise BleakError("disconnected")
+        await super().write_gatt_char(uuid, data, response)
+
+
+def test_lost_link_during_preview_does_not_reconnect_to_discard():
+    async def run():
+        client = DroppingClient({"M2:0,0G9Z31": b"#0"})
+        ups, made = make([client, FakeClient()])
+        with pytest.raises(BleakError):
+            await ups.set_light(mode=9, brightness=40)
+        assert made == [client]
+        assert b"M3:0\r" not in client.written
+
+    asyncio.run(run())

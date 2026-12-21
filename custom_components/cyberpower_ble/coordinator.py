@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import DOMAIN, LIGHT_EVERY, UPDATE_INTERVAL
 from .device import CommandRejected, CyberPowerUps, Light, LightCapabilities
-from .protocol import DeviceInfo, ProtocolError, Status
+from .protocol import DeviceInfo, ProtocolError, Status, UnsafeCommandError
 
 if TYPE_CHECKING:
     from . import CyberPowerConfigEntry
@@ -27,7 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 # of what a dropping link throws (BleakError, TimeoutError, and the
 # AttributeError/EOFError/BrokenPipeError bleak raises mid-disconnect), plus a
 # reply that is not what the command expects.
-UPS_ERRORS = (*BLEAK_RETRY_EXCEPTIONS, ProtocolError, CommandRejected)
+UPS_ERRORS = (*BLEAK_RETRY_EXCEPTIONS, ProtocolError, CommandRejected, UnsafeCommandError)
 
 
 @dataclass(frozen=True)

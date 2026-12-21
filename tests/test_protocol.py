@@ -194,3 +194,10 @@ def test_malformed_replies_raise_protocol_error(parser, reply):
 def test_non_ascii_info_reply_raises_protocol_error():
     with pytest.raises(p.ProtocolError):
         p.parse_device_info(b"#\xffGX\r", P2)
+
+
+@pytest.mark.parametrize("field", [b"R" + b"9" * 400, b"I" + b"9" * 400])
+def test_oversized_status_numbers_raise_protocol_error(field):
+    reply = b"#" + field + b"O1L1B1S\x80\x80\x80\x80\x80W\x00\x00\r"
+    with pytest.raises(p.ProtocolError):
+        p.parse_status(reply)

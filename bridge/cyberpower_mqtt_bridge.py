@@ -49,6 +49,7 @@ _LOGGER = logging.getLogger("cyberpower_bridge")
 
 BRIDGE_AVAILABILITY = "cyberpower_ble/bridge/availability"
 ORIGIN = {"name": "cyberpower-ble bridge", "url": "https://github.com/Weiting-tw/cyberpower-ble"}
+HEALTHY_AFTER = 60  # seconds a session must last to reset the backoff
 RETRY_DELAYS = (5, 10, 30, 60)
 
 # (key in the status JSON, name, device_class, unit, enabled by default)
@@ -297,9 +298,13 @@ class Bridge:
         _LOGGER.info("connected to %s (%s)", self.info.model, self.info.firmware)
 
         tick = 0
+        started = self.loop.time()
         while True:
             self._publish_status(await self.ups.read_status())
-            self.healthy = True
+            # Only a session that lasted resets the retry backoff, so a link
+            # that drops right after connecting still backs off.
+            if self.loop.time() - started >= HEALTHY_AFTER:
+                self.healthy = True
             if self.caps and tick % self.light_every == 0:
                 await self._refresh_light()
             tick += 1

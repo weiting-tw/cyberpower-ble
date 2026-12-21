@@ -14,6 +14,7 @@ commands that change its settings; this module refuses to build them.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -213,8 +214,10 @@ def parse_status(reply: bytes) -> Status:
             name, conv = _STATUS_FIELDS[letter]
             try:
                 values[name] = conv(data[i + 1 : j].decode("ascii"))
-            except ValueError as err:
+            except (ValueError, OverflowError) as err:
                 raise ProtocolError(f"bad {letter} value in status") from err
+            if not math.isfinite(values[name]):
+                raise ProtocolError(f"bad {letter} value in status")
         # Letters the app itself ignores (C, J, E, ...) are skipped.
         i = max(j, i + 1)
     if "input_voltage" not in values or flags is None:

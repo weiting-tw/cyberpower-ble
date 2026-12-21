@@ -208,9 +208,13 @@ class CyberPowerUps:
         try:
             for params in previews:
                 await self._write(p.light_preview(params))
+        except CONNECTION_ERRORS:
+            # The link is gone; reconnecting just to send M3:0 would hold the
+            # caller up while the UPS may be out of range. Unsaved previews
+            # revert by themselves after about a minute.
+            raise
         except Exception:
-            # Discard whatever was previewed; if even that fails the UPS
-            # restores the saved setting by itself after about a minute.
+            # Rejected or malformed reply: discard whatever was previewed.
             try:
                 await self.send("M3:0")
             except Exception:  # noqa: BLE001 - best effort
