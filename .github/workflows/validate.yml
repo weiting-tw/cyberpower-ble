@@ -36,5 +36,5 @@ jobs:
           python-version: "3.13"
       # The tests load protocol.py and util.py by path and need nothing else:
       # no Home Assistant, no bleak.
-      - run: pip install pytest
+      - run: pip install pytest bleak
       - run: pytest -q

@@ -22,10 +22,14 @@ MANUFACTURER_ID = 0x5043  # "CP" little-endian, seen in the UPS's advertisement
 
 # Reads (status, info, light) and the three light writes: M1 on/off,
 # M2 preview, M3 save/discard. Anything else raises UnsafeCommandError.
+# M2 only takes the fields this code produces: per-LED colors (A/B/C), mode
+# (G), speed (I) and brightness (L). ASCII-only and length-capped.
 _SAFE_COMMAND = re.compile(
-    r"^(?:D|P2|P4|P9|L1|L2|L4:\d|L5:\d,\d{1,2}|L6:\d,\d{1,2}|L7:\d,\d"
-    r"|M1:[01]|M3:[01]|M2:\d,\d[A-IL0-9,]+Z\d{1,3})$"
+    r"(?:D|P2|P4|P9|L1|L2|L4:\d|L5:\d,\d{1,2}|L6:\d,\d{1,2}|L7:\d,\d"
+    r"|M1:[01]|M3:[01]|M2:\d,\d[ABCGIL0-9,]+Z\d{1,3})",
+    re.ASCII,
 )
+MAX_COMMAND_LENGTH = 128
 
 ACK = "#0"
 
@@ -70,7 +74,7 @@ class ProtocolError(ValueError):
 
 def encode(command: str) -> bytes:
     """Return the bytes to write for an allowlisted command."""
-    if not _SAFE_COMMAND.match(command):
+    if len(command) > MAX_COMMAND_LENGTH or not _SAFE_COMMAND.fullmatch(command):
         raise UnsafeCommandError(command)
     return (command + "\r").encode("ascii")
 
@@ -112,7 +116,17 @@ def _strip(reply: bytes) -> bytes:
 
 
 def _text(reply: bytes) -> str:
-    return _strip(reply).decode("ascii")
+    try:
+        return _strip(reply).decode("ascii")
+    except UnicodeDecodeError as err:
+        raise ProtocolError(f"reply is not ASCII: {reply[:20]!r}") from err
+
+
+def _int(raw: str) -> int:
+    try:
+        return int(raw)
+    except ValueError as err:
+        raise ProtocolError(f"not a number: {raw!r}") from err
 
 
 @dataclass(frozen=True)
@@ -197,7 +211,10 @@ def parse_status(reply: bytes) -> Status:
             j += 1
         if letter in _STATUS_FIELDS and j > i + 1:
             name, conv = _STATUS_FIELDS[letter]
-            values[name] = conv(data[i + 1 : j].decode("ascii"))
+            try:
+                values[name] = conv(data[i + 1 : j].decode("ascii"))
+            except ValueError as err:
+                raise ProtocolError(f"bad {letter} value in status") from err
         # Letters the app itself ignores (C, J, E, ...) are skipped.
         i = max(j, i + 1)
     if "input_voltage" not in values or flags is None:
@@ -223,17 +240,26 @@ class LightState:
 
 def _fields(text: str) -> dict[str, list[int]]:
     return {
-        letter: [int(x) for x in raw.split(",") if x]
-        for letter, raw in re.findall(r"([A-Z])([-\d,]*)", text)
+        letter: [_int(x) for x in raw.split(",") if x]
+        for letter, raw in re.findall(r"([A-Z])([-\d,]*)", text, re.ASCII)
     }
 
 
-def parse_light(reply: bytes) -> LightState:
+def parse_switch(reply: bytes) -> bool:
+    """An L1 reply: whether the LEDs are on."""
     text = _text(reply)
-    if "Z" in text:
-        body, _, given = text.rpartition("Z")
-        if given and int(given) != checksum(body + "Z"):
-            raise ProtocolError("light reply checksum mismatch")
+    if text not in ("0", "1"):
+        raise ProtocolError(f"not an on/off reply: {reply[:20]!r}")
+    return text == "1"
+
+
+def parse_light(reply: bytes) -> LightState:
+    """Parse L7/L6. Both always end in ``Z<checksum>``; the checksum is also
+    what tells a light reply apart from a stray ack or status packet."""
+    text = _text(reply)
+    body, z, given = text.rpartition("Z")
+    if not z or not given.isdigit() or int(given) != checksum(body + "Z"):
+        raise ProtocolError(f"not a valid light reply: {reply[:20]!r}")
     f = _fields(text)
 
     def one(letter: str) -> int | None:
@@ -261,6 +287,8 @@ class ModeInfo:
 
 def parse_mode_info(reply: bytes) -> ModeInfo:
     f = _fields(_text(reply))
+    if not f.get("I") or not f.get("J"):
+        raise ProtocolError(f"not a mode reply: {reply[:20]!r}")
     return ModeInfo(
         has_direction="H" in f,
         speed_levels=(f.get("I") or [0])[0],
@@ -292,8 +320,8 @@ def parse_zone_info(reply: bytes) -> ZoneInfo:
     bits = "".join(f"{b:08b}"[1:] for b in data[g + 1 : end] if b != 0x2C)
     modes = tuple(i for i, bit in enumerate(bits) if bit == "1" and i in MODE_NAMES)
     levels = re.search(rb"L(\d+)", data[end:])
-    if not levels:
-        raise ProtocolError("L4 reply has no L field")
+    if not levels or int(levels.group(1)) < 2:
+        raise ProtocolError("L4 reply has no usable L field")
     return ZoneInfo(brightness_max=int(levels.group(1)) - 1, modes=modes)
 
 

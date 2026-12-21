@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from bleak.exc import BleakError
+from bleak_retry_connector import BLEAK_RETRY_EXCEPTIONS
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -23,10 +23,11 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# What a failed exchange with the UPS can raise. bleak-retry-connector's
-# connection errors are BleakError subclasses; a reply that never arrives is a
-# TimeoutError from device.send().
-UPS_ERRORS = (BleakError, TimeoutError, ProtocolError, CommandRejected)
+# What a failed exchange with the UPS can raise: bleak-retry-connector's list
+# of what a dropping link throws (BleakError, TimeoutError, and the
+# AttributeError/EOFError/BrokenPipeError bleak raises mid-disconnect), plus a
+# reply that is not what the command expects.
+UPS_ERRORS = (*BLEAK_RETRY_EXCEPTIONS, ProtocolError, CommandRejected)
 
 
 @dataclass(frozen=True)

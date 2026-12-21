@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 
 try:
     from . import protocol as p
@@ -23,6 +24,9 @@ except ImportError:  # loaded as a top-level module by the MQTT bridge
 _LOGGER = logging.getLogger(__name__)
 
 REPLY_TIMEOUT = 3.0
+
+# Raised when the link itself is gone (as opposed to one bad reply).
+CONNECTION_ERRORS = (BleakError, TimeoutError, EOFError, BrokenPipeError)
 
 Connector = Callable[[BLEDevice, Callable[[BleakClient], None]], Awaitable[BleakClient]]
 
@@ -64,6 +68,7 @@ class CyberPowerUps:
         self._client: BleakClient | None = None
         self._replies: asyncio.Queue[bytes] = asyncio.Queue()
         self._lock = asyncio.Lock()
+        self._closed = False
 
     @property
     def address(self) -> str:
@@ -77,7 +82,11 @@ class CyberPowerUps:
         """Use a newer BLEDevice (another adapter or proxy may now be closer)."""
         self._device = device
 
-    def _disconnected(self, _client: BleakClient) -> None:
+    def _disconnected(self, client: BleakClient) -> None:
+        # A late callback from an earlier, already replaced client must not
+        # drop the current one (the next send would open a second link).
+        if client is not self._client:
+            return
         _LOGGER.debug("%s disconnected", self.address)
         self._client = None
         if self._on_disconnect:
@@ -87,28 +96,61 @@ class CyberPowerUps:
         self._replies.put_nowait(bytes(data))
 
     async def _ensure_connected(self) -> BleakClient:
+        if self._closed:
+            raise BleakError("connection to the UPS was closed")
         if self._client is not None and self._client.is_connected:
             return self._client
         client = await self._connector(self._device, self._disconnected)
-        await client.start_notify(p.CMD_CHAR_UUID, self._notified)
+        try:
+            await client.start_notify(p.CMD_CHAR_UUID, self._notified)
+        except BaseException:
+            # The UPS takes one connection at a time: a link we cannot use must
+            # not stay open. A stale service cache is the usual cause.
+            clear_cache = getattr(client, "clear_cache", None)
+            if clear_cache is not None:
+                try:
+                    await clear_cache()
+                except Exception:  # noqa: BLE001 - best effort
+                    pass
+            await client.disconnect()
+            raise
         self._client = client
         return client
 
+    async def _drop(self) -> None:
+        client, self._client = self._client, None
+        if client is not None and client.is_connected:
+            await client.disconnect()
+
     async def disconnect(self) -> None:
+        """Close the link for good: later commands raise instead of reconnecting."""
+        self._closed = True
         async with self._lock:
-            client, self._client = self._client, None
-            if client is not None and client.is_connected:
-                await client.disconnect()
+            await self._drop()
 
     async def send(self, command: str, timeout: float = REPLY_TIMEOUT) -> bytes:
         """Send one allowlisted command and return its reply."""
         data = p.encode(command)
         async with self._lock:
             client = await self._ensure_connected()
+            char = client.services.get_characteristic(p.CMD_CHAR_UUID)
+            if char is not None and len(data) > char.max_write_without_response_size:
+                # Too long for one write at this MTU; splitting is not part of
+                # the protocol as far as the app shows.
+                raise p.ProtocolError(
+                    f"{len(data)}-byte command exceeds the link's "
+                    f"{char.max_write_without_response_size}-byte write size"
+                )
             while not self._replies.empty():
                 self._replies.get_nowait()
             await client.write_gatt_char(p.CMD_CHAR_UUID, data, response=False)
-            return await asyncio.wait_for(self._replies.get(), timeout)
+            try:
+                return await asyncio.wait_for(self._replies.get(), timeout)
+            except TimeoutError:
+                # Replies carry no request id. A reply that arrives late would
+                # answer the next command, so start over on a fresh link.
+                await self._drop()
+                raise
 
     async def _write(self, command: str) -> None:
         reply = await self.send(command)
@@ -129,7 +171,7 @@ class CyberPowerUps:
         return LightCapabilities(zone=zone, modes=modes)
 
     async def read_light(self) -> Light:
-        on = (await self.send("L1")).rstrip(b"\r") == b"#1"
+        on = p.parse_switch(await self.send("L1"))
         return Light(on=on, state=p.parse_light(await self.send("L7:0,0")))
 
     async def set_power(self, on: bool) -> None:
@@ -163,10 +205,12 @@ class CyberPowerUps:
         try:
             for params in previews:
                 await self._write(p.light_preview(params))
-        except (CommandRejected, asyncio.TimeoutError):
+        except Exception:
+            # Discard whatever was previewed; if even that fails the UPS
+            # restores the saved setting by itself after about a minute.
             try:
                 await self.send("M3:0")
-            except asyncio.TimeoutError:
+            except Exception:  # noqa: BLE001 - best effort
                 pass
             raise
         await self._write("M3:1")

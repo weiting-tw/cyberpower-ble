@@ -151,3 +151,46 @@ def test_ack():
     assert p.is_ack(b"#0")
     assert p.is_ack(b"#0\r")
     assert not p.is_ack(b"#-3")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["D\n", "L4:\u0663", "M2:0,0D1E1F1Z0", "M2:0,0H1Z0", "M2:0,0" + "A1," * 60 + "Z0"],
+)
+def test_allowlist_rejects_newline_unicode_unused_fields_and_long(command):
+    with pytest.raises(p.UnsafeCommandError):
+        p.encode(command)
+
+
+def test_longest_color_preview_still_fits():
+    command = p.light_preview(p.color_params(359, 100, 8))
+    assert len(command) <= p.MAX_COMMAND_LENGTH
+
+
+def test_parse_switch():
+    assert p.parse_switch(b"#1") is True
+    assert p.parse_switch(b"#0\r") is False
+    with pytest.raises(p.ProtocolError):
+        p.parse_switch(STATUS)
+
+
+@pytest.mark.parametrize(
+    ("parser", "reply"),
+    [
+        (p.parse_light, b"#0"),  # an ack is not a light reply
+        (p.parse_light, b"#A1B2C3G9L80"),  # no checksum
+        (p.parse_light, b"#A1x,2B2Z0"),
+        (p.parse_mode_info, b"#0"),
+        (p.parse_zone_info, b"#A360B101C101G\xff,\xf8L1\r"),  # brightness range < 1
+        (p.parse_status, b"#I1.2.3O1L1B1V1R1S\x80\x80\x80\x80\x80W\x00\x00\r"),
+        (p.parse_status, b"#0"),
+    ],
+)
+def test_malformed_replies_raise_protocol_error(parser, reply):
+    with pytest.raises(p.ProtocolError):
+        parser(reply)
+
+
+def test_non_ascii_info_reply_raises_protocol_error():
+    with pytest.raises(p.ProtocolError):
+        p.parse_device_info(b"#\xffGX\r", P2)

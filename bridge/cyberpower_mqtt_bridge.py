@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import pathlib
 import signal
 import sys
@@ -89,10 +90,14 @@ class Bridge:
         self.light: dv.Light | None = None
         self.base: str | None = None
         self.discovery: str | None = None
+        self.healthy = False  # set once a session has published a status
 
         self.mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="cyberpower-ble-bridge")
         self.mqtt.username_pw_set(cfg.get("mqtt_username"), cfg.get("mqtt_password"))
         self.mqtt.reconnect_delay_set(min_delay=1, max_delay=60)
+        # While the broker is away, keep a bounded backlog instead of every
+        # 5-second status since the outage started.
+        self.mqtt.max_queued_messages_set(50)
         # The will has to be set before connecting, when the UPS (and so its
         # topic) is not known yet: one topic for the bridge itself, another
         # per UPS, and discovery requires both to be online.
@@ -116,10 +121,10 @@ class Bridge:
     def _mqtt_message(self, _client, _userdata, msg) -> None:
         self.loop.call_soon_threadsafe(self.commands.put_nowait, (msg.topic, msg.payload))
 
-    def _publish(self, topic: str, payload, retain: bool = False) -> None:
+    def _publish(self, topic: str, payload, retain: bool = False, qos: int = 1) -> None:
         if not isinstance(payload, (str, bytes)):
             payload = json.dumps(payload, separators=(",", ":"))
-        self.mqtt.publish(topic, payload, qos=1, retain=retain)
+        self.mqtt.publish(topic, payload, qos=qos, retain=retain)
 
     def _announce(self) -> None:
         """Publish discovery, availability and the last known states."""
@@ -185,7 +190,7 @@ class Bridge:
             "battery_level": s.battery_level, "battery_voltage": s.battery_voltage, "runtime": s.runtime,
             "on_battery": s.on_battery, "battery_low": s.battery_low, "overloaded": s.overloaded,
             "output_on": s.output_on, "charging": s.charging,
-        })
+        }, qos=0)
 
     def _mode_info(self, mode: int | None) -> p.ModeInfo | None:
         return self.caps.modes.get(mode) if self.caps and mode is not None else None
@@ -194,9 +199,12 @@ class Bridge:
         light = self.light
         st = light.state
         payload: dict = {"state": "ON" if light.on else "OFF", "brightness": st.brightness,
-                         "effect": p.MODE_NAMES.get(st.mode), "color_mode": "hs"}
+                         "effect": p.MODE_NAMES.get(st.mode)}
         mi = self._mode_info(st.mode)
         if mi and mi.color_count and st.hues and st.saturations:
+            # color_mode only together with a color: HA logs a warning for
+            # every state that names a color mode but carries no color.
+            payload["color_mode"] = "hs"
             payload["color"] = {"h": st.hues[0], "s": st.saturations[0]}
         self._publish(f"{self.base}/light", payload)
         if st.speed is not None:
@@ -219,29 +227,45 @@ class Bridge:
         if topic == f"{self.base}/light/set":
             await self._handle_light(json.loads(payload))
         elif topic == f"{self.base}/speed/set":
-            await self.ups.set_light(speed=int(float(payload)))
+            speed = _number(json.loads(payload))
+            levels = self._mode_info(self.light.state.mode)
+            if speed is None or not levels or levels.speed_levels < 1:
+                raise ValueError(f"speed not settable: {payload!r}")
+            await self.ups.set_light(speed=max(0, min(levels.speed_levels - 1, round(speed))))
         else:
             return
         await self._refresh_light()
 
-    async def _handle_light(self, cmd: dict) -> None:
+    async def _handle_light(self, cmd) -> None:
+        """Validate the whole command first, then write: a bad field must not
+        leave the LEDs switched on with the rest of the change missing."""
+        if not isinstance(cmd, dict):
+            raise ValueError(f"light command is not an object: {cmd!r}")
         if cmd.get("state") == "OFF":
             await self.ups.set_power(False)
             return
-        if not self.light.on:
-            await self.ups.set_power(True)
         mode = None
         if "effect" in cmd:
             mode = next((m for m, n in p.MODE_NAMES.items() if n == cmd["effect"]), None)
             if mode not in self.caps.zone.modes:
-                _LOGGER.warning("unknown effect %r", cmd["effect"])
-                mode = None
+                raise ValueError(f"unknown effect {cmd['effect']!r}")
         target = self._mode_info(mode if mode is not None else self.light.state.mode)
-        brightness = cmd.get("brightness")
-        if brightness is not None:
-            brightness = max(0, min(self.caps.zone.brightness_max, int(brightness)))
-        color = cmd.get("color")
-        hs = (color["h"], color["s"]) if color and "h" in color and "s" in color else None
+        brightness = None
+        if "brightness" in cmd:
+            value = _number(cmd["brightness"])
+            if value is None:
+                raise ValueError(f"bad brightness {cmd['brightness']!r}")
+            brightness = max(0, min(self.caps.zone.brightness_max, round(value)))
+        hs = None
+        if "color" in cmd:
+            color = cmd["color"]
+            h = _number(color.get("h")) if isinstance(color, dict) else None
+            sat = _number(color.get("s")) if isinstance(color, dict) else None
+            if h is None or sat is None:
+                raise ValueError(f"bad color {color!r}")
+            hs = (h, sat)
+        if not self.light.on:
+            await self.ups.set_power(True)
         await self.ups.set_light(mode=mode, brightness=brightness, hue_saturation=hs,
                                  color_count=target.color_count if target else 0)
 
@@ -258,6 +282,9 @@ class Bridge:
         if ble is None:
             raise RuntimeError("UPS not found")
         self.ups = dv.CyberPowerUps(ble)
+        # Commands that arrived while the UPS was unreachable are stale now.
+        while not self.commands.empty():
+            self.commands.get_nowait()
         self.info, has_leds = await self.ups.read_device_info()
         self.caps = await self.ups.read_light_capabilities() if has_leds else None
         uid = "".join(ch for ch in (self.info.serial or ble.address) if ch.isalnum()).lower()
@@ -272,6 +299,7 @@ class Bridge:
         tick = 0
         while True:
             self._publish_status(await self.ups.read_status())
+            self.healthy = True
             if self.caps and tick % self.light_every == 0:
                 await self._refresh_light()
             tick += 1
@@ -283,8 +311,10 @@ class Bridge:
                     break
                 try:
                     await self._handle(topic, payload)
-                except (dv.CommandRejected, ValueError, KeyError) as err:
-                    _LOGGER.warning("command on %s failed: %s", topic, err)
+                except dv.CONNECTION_ERRORS:
+                    raise  # the link is gone: end the session and reconnect
+                except Exception as err:  # noqa: BLE001 - one bad command must not end the session
+                    _LOGGER.warning("command on %s failed: %s: %s", topic, type(err).__name__, err)
 
     async def run(self) -> None:
         self.mqtt.connect_async(self.cfg["mqtt_host"], int(self.cfg.get("mqtt_port", 1883)), keepalive=60)
@@ -292,11 +322,14 @@ class Bridge:
         failures = 0
         try:
             while True:
+                self.healthy = False
                 try:
                     await self.session()
                 except asyncio.CancelledError:
                     raise
                 except Exception as err:  # noqa: BLE001 - keep the bridge alive, retry
+                    if self.healthy:  # the session worked before it failed
+                        failures = 0
                     delay = RETRY_DELAYS[min(failures, len(RETRY_DELAYS) - 1)]
                     failures += 1
                     _LOGGER.warning("UPS session ended (%s: %s); retrying in %ss", type(err).__name__, err, delay)
@@ -308,8 +341,6 @@ class Bridge:
                         except Exception:  # noqa: BLE001
                             pass
                     await asyncio.sleep(delay)
-                else:
-                    failures = 0
         finally:
             if self.base:
                 self._publish(f"{self.base}/availability", "offline", retain=True)
@@ -319,6 +350,14 @@ class Bridge:
             await asyncio.sleep(0.5)  # let paho send the offline messages
             self.mqtt.loop_stop()
             self.mqtt.disconnect()
+
+
+def _number(value) -> float | None:
+    """A finite int/float from JSON, or None (bools and strings are refused)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
 
 
 async def main() -> None:
