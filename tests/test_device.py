@@ -123,16 +123,25 @@ def test_rejected_preview_is_discarded():
     asyncio.run(run())
 
 
-def test_command_longer_than_the_link_allows_is_not_written():
+def _send_long_command(write_size):
     async def run():
         client = FakeClient()
-        FakeChar.max_write_without_response_size = 20
+        FakeChar.max_write_without_response_size = write_size
         try:
             ups, _ = make([client])
-            with pytest.raises(p.ProtocolError):
-                await ups.send(p.light_preview(p.color_params(0, 0, 8)))
-            assert client.written == []
+            with pytest.raises((p.ProtocolError, TimeoutError)):
+                await ups.send(p.light_preview(p.color_params(0, 0, 8)), timeout=0.05)
+            return client.written
         finally:
             FakeChar.max_write_without_response_size = 244
 
-    asyncio.run(run())
+    return asyncio.run(run())
+
+
+def test_command_longer_than_a_known_write_size_is_not_written():
+    assert _send_long_command(40) == []
+
+
+def test_unknown_write_size_does_not_block_the_command():
+    # 20 is bleak's placeholder before the MTU is known (and on old BlueZ).
+    assert len(_send_long_command(20)) == 1

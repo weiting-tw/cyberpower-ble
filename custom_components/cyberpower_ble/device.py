@@ -24,6 +24,7 @@ except ImportError:  # loaded as a top-level module by the MQTT bridge
 _LOGGER = logging.getLogger(__name__)
 
 REPLY_TIMEOUT = 3.0
+_DEFAULT_WRITE_SIZE = 20  # bleak's value before the MTU is negotiated
 
 # Raised when the link itself is gone (as opposed to one bad reply).
 CONNECTION_ERRORS = (BleakError, TimeoutError, EOFError, BrokenPipeError)
@@ -134,12 +135,14 @@ class CyberPowerUps:
         async with self._lock:
             client = await self._ensure_connected()
             char = client.services.get_characteristic(p.CMD_CHAR_UUID)
-            if char is not None and len(data) > char.max_write_without_response_size:
-                # Too long for one write at this MTU; splitting is not part of
-                # the protocol as far as the app shows.
+            limit = char.max_write_without_response_size if char is not None else 0
+            # bleak reports 20 until the MTU is known, and always on BlueZ
+            # < 5.62, so 20 means "unknown" and the write goes ahead (a cut-off
+            # M2 fails the UPS's checksum and is rejected). Only a known,
+            # smaller limit refuses: splitting is not part of the protocol.
+            if limit > _DEFAULT_WRITE_SIZE and len(data) > limit:
                 raise p.ProtocolError(
-                    f"{len(data)}-byte command exceeds the link's "
-                    f"{char.max_write_without_response_size}-byte write size"
+                    f"{len(data)}-byte command exceeds the link's {limit}-byte write size"
                 )
             while not self._replies.empty():
                 self._replies.get_nowait()

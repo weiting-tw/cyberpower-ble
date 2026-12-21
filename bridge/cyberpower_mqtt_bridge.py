@@ -95,9 +95,9 @@ class Bridge:
         self.mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="cyberpower-ble-bridge")
         self.mqtt.username_pw_set(cfg.get("mqtt_username"), cfg.get("mqtt_password"))
         self.mqtt.reconnect_delay_set(min_delay=1, max_delay=60)
-        # While the broker is away, keep a bounded backlog instead of every
-        # 5-second status since the outage started.
-        self.mqtt.max_queued_messages_set(50)
+        # No max_queued_messages_set: once full, paho refuses QoS 1 publishes
+        # outright, including the "online" and discovery sent on reconnect.
+        # Status goes out at QoS 0 instead, which paho drops while offline.
         # The will has to be set before connecting, when the UPS (and so its
         # topic) is not known yet: one topic for the bridge itself, another
         # per UPS, and discovery requires both to be online.
