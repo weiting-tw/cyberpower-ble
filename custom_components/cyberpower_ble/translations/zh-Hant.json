@@ -1,0 +1,46 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "要設定 {name} 嗎？"
+      },
+      "user": {
+        "description": "選擇要設定的 UPS。",
+        "data": { "address": "裝置" }
+      }
+    },
+    "abort": {
+      "already_configured": "這台裝置已經設定過了",
+      "already_in_progress": "這台裝置的設定流程已經在進行中",
+      "no_devices_found": "找不到 CyberPower UPS。請確認 Home Assistant 的藍牙轉接器或 ESPHome 藍牙代理在 UPS 的收訊範圍內，而且 PowerPanel App 沒有連著它。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "input_voltage": { "name": "輸入電壓" },
+      "output_voltage": { "name": "輸出電壓" },
+      "input_frequency": { "name": "輸入頻率" },
+      "output_frequency": { "name": "輸出頻率" },
+      "load": { "name": "負載" },
+      "output_power": { "name": "輸出功率" },
+      "output_current": { "name": "輸出電流" },
+      "battery_level": { "name": "電池電量" },
+      "battery_voltage": { "name": "電池電壓" },
+      "runtime": { "name": "預估供電時間" }
+    },
+    "binary_sensor": {
+      "utility_power": { "name": "市電" },
+      "battery_low": { "name": "電池電量低" },
+      "overload": { "name": "過載" },
+      "output": { "name": "UPS 輸出" },
+      "charging": { "name": "充電中" }
+    },
+    "light": {
+      "leds": { "name": "LED 燈" }
+    },
+    "number": {
+      "speed": { "name": "燈效速度" }
+    }
+  }
+}

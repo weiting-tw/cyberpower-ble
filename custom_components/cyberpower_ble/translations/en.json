@@ -1,0 +1,46 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "Do you want to set up {name}?"
+      },
+      "user": {
+        "description": "Choose the UPS to set up.",
+        "data": { "address": "Device" }
+      }
+    },
+    "abort": {
+      "already_configured": "Device is already configured",
+      "already_in_progress": "Configuration flow is already in progress",
+      "no_devices_found": "No CyberPower UPS found. Make sure a Home Assistant Bluetooth adapter or ESPHome Bluetooth proxy is in range of the UPS and that the PowerPanel app is not connected to it."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "input_voltage": { "name": "Input voltage" },
+      "output_voltage": { "name": "Output voltage" },
+      "input_frequency": { "name": "Input frequency" },
+      "output_frequency": { "name": "Output frequency" },
+      "load": { "name": "Load" },
+      "output_power": { "name": "Output power" },
+      "output_current": { "name": "Output current" },
+      "battery_level": { "name": "Battery level" },
+      "battery_voltage": { "name": "Battery voltage" },
+      "runtime": { "name": "Runtime" }
+    },
+    "binary_sensor": {
+      "utility_power": { "name": "Utility power" },
+      "battery_low": { "name": "Battery low" },
+      "overload": { "name": "Overload" },
+      "output": { "name": "Output" },
+      "charging": { "name": "Charging" }
+    },
+    "light": {
+      "leds": { "name": "LEDs" }
+    },
+    "number": {
+      "speed": { "name": "Effect speed" }
+    }
+  }
+}
