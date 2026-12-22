@@ -101,10 +101,12 @@ UPS 也接受**關閉輸出**的指令（插在上面的設備會斷電），以
   仍是第 1 段，不會全暗。
 - 在 Home Assistant 以外改的燈光，大約 30 秒內會反映出來。
 
-## Home Assistant 的藍牙收不到 UPS 時
+## 另一種做法：MQTT 橋接（選用）
 
-如果 Home Assistant 的藍牙收不到 UPS，可以改用 [`bridge/`](bridge/) 裡獨立的
-BLE 轉 MQTT 橋接程式。
+這個整合不需要 MQTT broker，也不用填 IP：它直接用 Home Assistant 自己的藍牙連
+UPS。如果 Home Assistant 的藍牙收不到 UPS，[`bridge/`](bridge/) 有另一種做法：在
+UPS 附近的機器跑一支獨立程式，經 MQTT 把 UPS 送進 Home Assistant。兩種擇一，
+不要同時用。
 
 ## 協定
 

@@ -1,7 +1,7 @@
 """Real CyberPowerUps + coordinator; only establish_connection is faked.
 
-The fake client answers each written command with a reply in a GX150C2M's
-format, so device.py, protocol.py, the connect closure in __init__.py and
+The fake client answers each written command with a reply captured from a
+GX150C2M, so device.py, protocol.py, the connect closure in __init__.py and
 the coordinator all run for real. No Bluetooth is touched.
 """
 
@@ -109,7 +109,7 @@ async def test_real_device_path(hass: HomeAssistant):
         assert log[4:14] == [f"L5:0,{m}" for m in range(1, 11)]
         assert log[14:] == ["D", "L1", "L7:0,0"]
 
-        assert hass.states.get("sensor.gx150c2m_output_voltage").state == "120.0"
+        assert hass.states.get("sensor.gx150c2m_output_voltage").state == "116.7"
         assert hass.states.get("light.gx150c2m_leds").attributes["effect"] == "Pulse"
         assert hass.states.get("number.gx150c2m_effect_speed").attributes["max"] == 4
 

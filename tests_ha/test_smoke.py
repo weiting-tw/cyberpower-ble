@@ -1,8 +1,7 @@
 """Smoke test: run the integration in a test Home Assistant with a fake UPS.
 
 Nothing here touches Bluetooth. CyberPowerUps is replaced by FakeUps, which
-answers with the real protocol parsers fed replies in a GX150C2M's format
-(made-up readings).
+answers with the real protocol parsers fed replies captured from a GX150C2M.
 """
 
 from __future__ import annotations
@@ -27,10 +26,10 @@ from custom_components.cyberpower_ble.device import Light, LightCapabilities
 
 ADDRESS = "AA:BB:CC:DD:EE:FF"
 STATUS = bytes.fromhex(
-    "23493132302e304f3132302e304c3132423130305632372e304636302e304836302e"
-    "30523630433051312e304a3830453830538084c088805700000d"
+    "23493131362e374f3131362e374c38423130305632362e384636302e304836302e30"
+    "523831433051302e374a3835453836538084c088805700000d"
 )
-L7_PULSE = b"#A200,0,0,0,0,0,0,0B100,100,100,100,100,100,100,0C100,0,0,0,0,0,0,0G10H0I1K0L80Z111\r"
+L7_PULSE = b"#A300,0,0,0,0,0,0,0B100,100,100,100,100,100,100,0C100,0,0,0,0,0,0,0G10H0I2K0L80Z113\r"
 L4 = bytes.fromhex("2341333630423130314331303147ff2cf84c38310d")
 P9 = bytes.fromhex("23d9d3d08080820d")
 P2 = b"#1500,1000,120,57,63,12.5\r"
@@ -138,12 +137,12 @@ async def test_setup_entities_and_unload(hass: HomeAssistant):
         assert s is not None, eid
         return s
 
-    assert state("sensor.gx150c2m_input_voltage").state == "120.0"
+    assert state("sensor.gx150c2m_input_voltage").state == "116.7"
     assert state("sensor.gx150c2m_input_voltage").attributes["unit_of_measurement"] == "V"
-    assert state("sensor.gx150c2m_load").state == "12"
-    assert state("sensor.gx150c2m_output_power").state == "120.0"
+    assert state("sensor.gx150c2m_load").state == "8"
+    assert state("sensor.gx150c2m_output_power").state == "80.0"
     assert state("sensor.gx150c2m_battery_level").state == "100"
-    assert state("sensor.gx150c2m_runtime").state == "60"
+    assert state("sensor.gx150c2m_runtime").state == "81"
     assert state("binary_sensor.gx150c2m_utility_power").state == "on"
     assert state("binary_sensor.gx150c2m_output").state == "on"
     assert state("binary_sensor.gx150c2m_battery_low").state == "off"
@@ -164,11 +163,11 @@ async def test_setup_entities_and_unload(hass: HomeAssistant):
     assert light.state == "on"
     assert light.attributes["effect"] == "Pulse"
     assert light.attributes["brightness"] == 255
-    assert tuple(light.attributes["hs_color"]) == (200.0, 100.0)
+    assert tuple(light.attributes["hs_color"]) == (300.0, 100.0)
     assert len(light.attributes["effect_list"]) == 10
 
     speed = state("number.gx150c2m_effect_speed")
-    assert speed.state == "1"
+    assert speed.state == "2"
     assert speed.attributes["max"] == 4
 
     [device] = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)

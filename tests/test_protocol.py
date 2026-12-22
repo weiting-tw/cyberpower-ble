@@ -1,7 +1,6 @@
-"""Protocol tests against replies in a GX150C2M's format.
+"""Protocol tests against replies captured from a real GX150C2M.
 
-The layout of each reply is the unit's own; the readings, the light
-settings and the serial number are made up.
+The serial number in the P4 capture is replaced with a fake one.
 """
 
 import pytest
@@ -9,11 +8,11 @@ import pytest
 from conftest import protocol as p
 
 STATUS = bytes.fromhex(
-    "23493132302e304f3132302e304c3132423130305632372e304636302e304836302e"
-    "30523630433051312e304a3830453830538084c088805700000d"
+    "23493131362e374f3131362e374c38423130305632362e384636302e304836302e30"
+    "523831433051302e374a3835453836538084c088805700000d"
 )
-L7_PULSE = b"#A200,0,0,0,0,0,0,0B100,100,100,100,100,100,100,0C100,0,0,0,0,0,0,0G10H0I1K0L80Z111\r"
-L7_WHITE = b"#A0,0,0,0,0,0,0,0B0,0,0,0,0,0,0,0C100,100,100,100,100,100,100,100G9H0I1K0L80Z229\r"
+L7_PULSE = b"#A300,0,0,0,0,0,0,0B100,100,100,100,100,100,100,0C100,0,0,0,0,0,0,0G10H0I2K0L80Z113\r"
+L7_WHITE = b"#A0,0,0,0,0,0,0,0B0,0,0,0,0,0,0,0C100,100,100,100,100,100,100,100G9H0I3K0L80Z231\r"
 L4 = bytes.fromhex("2341333630423130314331303147ff2cf84c38310d")
 P9 = bytes.fromhex("23d9d3d08080820d")
 P2 = b"#1500,1000,120,57,63,12.5\r"
@@ -62,16 +61,16 @@ def test_white_preview_fits_the_allowlist():
 
 def test_parse_status_capture():
     s = p.parse_status(STATUS)
-    assert s.input_voltage == 120.0
-    assert s.output_voltage == 120.0
+    assert s.input_voltage == 116.7
+    assert s.output_voltage == 116.7
     assert s.input_frequency == 60.0
     assert s.output_frequency == 60.0
-    assert s.load == 12
+    assert s.load == 8
     assert s.battery_level == 100
-    assert s.battery_voltage == 27.0
-    assert s.runtime == 60
-    assert s.output_current == 1.0
-    # Flags: on mains power, output on, battery full.
+    assert s.battery_voltage == 26.8
+    assert s.runtime == 81
+    assert s.output_current == 0.7
+    # Captured on mains power, output on, battery full.
     assert s.on_battery is False
     assert s.battery_low is False
     assert s.overloaded is False
@@ -113,8 +112,8 @@ def test_non_status_reply_is_rejected():
 
 def test_parse_light_captures():
     pulse = p.parse_light(L7_PULSE)
-    assert (pulse.mode, pulse.brightness, pulse.speed, pulse.direction) == (10, 80, 1, 0)
-    assert pulse.hues[0] == 200 and len(pulse.hues) == 8
+    assert (pulse.mode, pulse.brightness, pulse.speed, pulse.direction) == (10, 80, 2, 0)
+    assert pulse.hues[0] == 300 and len(pulse.hues) == 8
     white = p.parse_light(L7_WHITE)
     assert white.mode == 9
     assert set(white.saturations) == {0}

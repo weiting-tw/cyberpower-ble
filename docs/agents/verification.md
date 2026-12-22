@@ -81,7 +81,7 @@ draft, then verify against a real unit:
 
 - `custom_components/cyberpower_ble/protocol.py` and `device.py`, where a
   change alters the bytes written or how a reply is read: the tests replay
-  replies in one model's format (the GX150C2M), so a new command or reply field needs
+  replies captured from one GX150C2M, so a new command or reply field needs
   a unit to answer it.
 - `bridge/cyberpower_mqtt_bridge.py`, for discovery or topics as Home
   Assistant sees them: the tests do not run an MQTT broker.

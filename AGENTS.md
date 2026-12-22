@@ -16,8 +16,8 @@ tests and docs use `TEST00000000` and `AA:BB:CC:DD:EE:FF`.
 ## Pointers
 
 - Domain vocabulary: `CONTEXT.md`
-- Gold-standard tests: `tests/test_protocol.py` (replies in a
-  GX150C2M's format), `tests_ha/test_device_path.py`
+- Gold-standard tests: `tests/test_protocol.py` (replies captured from a
+  GX150C2M), `tests_ha/test_device_path.py`
 - When filing or triaging an issue, read `docs/agents/issue-tracker.md`
 - When opening a pull request, read `docs/agents/pull-request.md`
 - Before running or reporting verification, read `docs/agents/verification.md`

@@ -112,10 +112,13 @@ LEDs off.
   dark.
 - Light changes made outside Home Assistant appear within about 30 seconds.
 
-## When Home Assistant's Bluetooth cannot reach the UPS
+## Optional: an MQTT bridge instead
 
-For setups where Home Assistant's Bluetooth cannot reach the UPS, a standalone
-BLE-to-MQTT bridge lives in [`bridge/`](bridge/).
+The integration needs no MQTT broker and no IP address: it talks to the UPS
+through Home Assistant's own Bluetooth. If that Bluetooth cannot reach the UPS,
+[`bridge/`](bridge/) has an alternative: a standalone script for a machine near
+the UPS that publishes it to Home Assistant over MQTT. Use one or the other,
+not both.
 
 ## Protocol
 
