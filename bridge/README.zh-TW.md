@@ -22,7 +22,7 @@ python3 -m venv .venv && .venv/bin/pip install bleak paho-mqtt
 在只有自己讀得到的地方建立 `config.json`（`chmod 600`，裡面有 MQTT 密碼）：
 
 ```json
-{"mqtt_host": "192.168.1.10", "mqtt_username": "cyberpower-bridge", "mqtt_password": "..."}
+{"mqtt_host": "homeassistant.local", "mqtt_username": "cyberpower-bridge", "mqtt_password": "..."}
 ```
 
 可選的欄位：`mqtt_port`（1883）、`name`（UPS 廣播的藍牙名稱，`GX150C2M`）、`address`（指定某一台 UPS；macOS 上這是 CoreBluetooth 的 UUID，不是 MAC）、`discovery_prefix`（`homeassistant`）、`status_interval`（5 秒）、`light_interval`（30 秒）。

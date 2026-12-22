@@ -14,7 +14,7 @@ output or change its settings.
 
 config.json (keep it private, it holds the MQTT password):
 
-    {"mqtt_host": "192.168.1.10", "mqtt_username": "...", "mqtt_password": "..."}
+    {"mqtt_host": "homeassistant.local", "mqtt_username": "...", "mqtt_password": "..."}
 
 Optional keys: mqtt_port (1883), name (advertised name, "GX150C2M"),
 address (Bluetooth address; on macOS a CoreBluetooth UUID), discovery_prefix

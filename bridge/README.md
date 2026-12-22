@@ -33,7 +33,7 @@ Create `config.json` somewhere private (`chmod 600`; it holds the MQTT
 password):
 
 ```json
-{"mqtt_host": "192.168.1.10", "mqtt_username": "cyberpower-bridge", "mqtt_password": "..."}
+{"mqtt_host": "homeassistant.local", "mqtt_username": "cyberpower-bridge", "mqtt_password": "..."}
 ```
 
 Optional keys: `mqtt_port` (1883), `name` (advertised Bluetooth name,
