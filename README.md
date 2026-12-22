@@ -134,6 +134,17 @@ light writes worked straight away, and writes are acknowledged with `#0`.
 
 See [CONTEXT.md](CONTEXT.md) for the words used throughout.
 
+## Tests
+
+None of the tests touch Bluetooth.
+
+- `pytest` in the repository root runs the protocol and connection tests
+  (needs `pytest` and `bleak`).
+- `tests_ha/` runs the integration inside a test Home Assistant against a fake
+  UPS. Install `pytest-homeassistant-custom-component`, then the requirements
+  printed by `python tests_ha/bluetooth_requirements.py`, and run `pytest` from
+  `tests_ha/`.
+
 ## License
 
 MIT

@@ -122,6 +122,13 @@ notification 從同一個特徵值回來，開頭是 `#`。測試的機器不需
 
 用語見 [CONTEXT.md](CONTEXT.md)。
 
+## 測試
+
+測試都不會碰藍牙。
+
+- 在 repo 根目錄跑 `pytest`：協定和連線處理的測試（需要 `pytest`、`bleak`）。
+- `tests_ha/`：在測試用的 Home Assistant 裡用假的 UPS 跑整合。先裝 `pytest-homeassistant-custom-component`，再裝 `python tests_ha/bluetooth_requirements.py` 印出的套件，然後在 `tests_ha/` 裡跑 `pytest`。
+
 ## 授權
 
 MIT
