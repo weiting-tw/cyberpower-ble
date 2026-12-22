@@ -1,3 +1,5 @@
+[English](README.md) | 繁體中文
+
 # CyberPower UPS Bluetooth
 
 給 **有藍牙（BLE）的 CyberPower UPS** 用的 Home Assistant 整合 —— 也就是

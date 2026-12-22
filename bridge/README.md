@@ -1,3 +1,5 @@
+English | [繁體中文](README.zh-TW.md)
+
 # BLE-to-MQTT bridge
 
 For setups where Home Assistant's own Bluetooth cannot reach the UPS, but

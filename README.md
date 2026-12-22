@@ -1,3 +1,5 @@
+English | [繁體中文](README.zh-TW.md)
+
 # CyberPower UPS Bluetooth
 
 A Home Assistant integration for **CyberPower UPS units with Bluetooth LE** —
